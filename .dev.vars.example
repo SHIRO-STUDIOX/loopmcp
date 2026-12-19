@@ -1,0 +1,2 @@
+# Local development secret (copy to .dev.vars and never commit .dev.vars)
+MCP_API_KEY=replace-with-a-strong-random-secret
