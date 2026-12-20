@@ -166,7 +166,8 @@ export async function getDailyNutritionTotals(
         COALESCE(SUM(calories), 0) AS calories,
         COALESCE(SUM(protein_g), 0) AS protein_g,
         COALESCE(SUM(carbs_g), 0) AS carbs_g,
-        COALESCE(SUM(fat_g), 0) AS fat_g
+        COALESCE(SUM(fat_g), 0) AS fat_g,
+        COALESCE(SUM(fiber_g), 0) AS fiber_g
       FROM meals
       WHERE date = ?`,
     )
@@ -177,6 +178,7 @@ export async function getDailyNutritionTotals(
       protein_g: number;
       carbs_g: number;
       fat_g: number;
+      fiber_g: number;
     }>();
 
   return {
@@ -186,6 +188,7 @@ export async function getDailyNutritionTotals(
     protein_g: round1(row?.protein_g ?? 0),
     carbs_g: round1(row?.carbs_g ?? 0),
     fat_g: round1(row?.fat_g ?? 0),
+    fiber_g: round1(row?.fiber_g ?? 0),
   };
 }
 
@@ -197,8 +200,8 @@ export async function logMeal(
   const meal = await db
     .prepare(
       `INSERT INTO meals (
-        date, meal_type, description, calories, protein_g, carbs_g, fat_g
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        date, meal_type, description, calories, protein_g, carbs_g, fat_g, fiber_g
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
     )
     .bind(
@@ -209,6 +212,7 @@ export async function logMeal(
       input.protein_g ?? 0,
       input.carbs_g ?? 0,
       input.fat_g ?? 0,
+      input.fiber_g ?? 0,
     )
     .first<MealRow>();
 
@@ -222,24 +226,12 @@ export async function logMeal(
   ]);
 
   const dailyTargets = profileWithMetrics?.metrics.daily_targets ?? null;
-  const remaining = dailyTargets
-    ? {
-        calories: Math.round(
-          dailyTargets.target_calories - dailyTotals.calories,
-        ),
-        protein_g: round1(
-          dailyTargets.target_protein_g - dailyTotals.protein_g,
-        ),
-        carbs_g: round1(dailyTargets.target_carbs_g - dailyTotals.carbs_g),
-        fat_g: round1(dailyTargets.target_fat_g - dailyTotals.fat_g),
-      }
-    : null;
 
   return {
     meal,
     daily_totals: dailyTotals,
     daily_targets: dailyTargets,
-    remaining,
+    remaining: computeRemainingMacros(dailyTotals, dailyTargets),
   };
 }
 
@@ -255,6 +247,7 @@ function computeRemainingMacros(
     protein_g: round1(dailyTargets.target_protein_g - dailyTotals.protein_g),
     carbs_g: round1(dailyTargets.target_carbs_g - dailyTotals.carbs_g),
     fat_g: round1(dailyTargets.target_fat_g - dailyTotals.fat_g),
+    fiber_g: round1(dailyTargets.target_fiber_g - dailyTotals.fiber_g),
   };
 }
 
@@ -295,11 +288,13 @@ export async function listMeals(
   let protein = 0;
   let carbs = 0;
   let fat = 0;
+  let fiber = 0;
   for (const meal of meals) {
     calories += meal.calories;
     protein += meal.protein_g;
     carbs += meal.carbs_g;
     fat += meal.fat_g;
+    fiber += meal.fiber_g ?? 0;
   }
 
   return {
@@ -312,6 +307,7 @@ export async function listMeals(
       protein_g: round1(protein),
       carbs_g: round1(carbs),
       fat_g: round1(fat),
+      fiber_g: round1(fiber),
     },
     meals,
   };
@@ -350,11 +346,13 @@ export async function getDailyLog(
   let totalProtein = 0;
   let totalCarbs = 0;
   let totalFat = 0;
+  let totalFiber = 0;
   for (const meal of meals) {
     totalCalories += meal.calories;
     totalProtein += meal.protein_g;
     totalCarbs += meal.carbs_g;
     totalFat += meal.fat_g;
+    totalFiber += meal.fiber_g ?? 0;
   }
 
   const dailyTotals: DailyNutritionTotals = {
@@ -364,6 +362,7 @@ export async function getDailyLog(
     protein_g: round1(totalProtein),
     carbs_g: round1(totalCarbs),
     fat_g: round1(totalFat),
+    fiber_g: round1(totalFiber),
   };
 
   const dailyTargets = profileWithMetrics?.metrics.daily_targets ?? null;
@@ -411,7 +410,8 @@ export async function updateMeal(
            calories = ?,
            protein_g = ?,
            carbs_g = ?,
-           fat_g = ?
+           fat_g = ?,
+           fiber_g = ?
        WHERE id = ?
        RETURNING *`,
     )
@@ -427,6 +427,7 @@ export async function updateMeal(
       input.protein_g !== undefined ? input.protein_g : existing.protein_g,
       input.carbs_g !== undefined ? input.carbs_g : existing.carbs_g,
       input.fat_g !== undefined ? input.fat_g : existing.fat_g,
+      input.fiber_g !== undefined ? input.fiber_g : (existing.fiber_g ?? 0),
       input.id,
     )
     .first<MealRow>();
@@ -609,7 +610,8 @@ export async function getPeriodSummary(
           COALESCE(AVG(daily_calories), 0) AS avg_calories,
           COALESCE(AVG(daily_protein), 0) AS avg_protein,
           COALESCE(AVG(daily_carbs), 0) AS avg_carbs,
-          COALESCE(AVG(daily_fat), 0) AS avg_fat
+          COALESCE(AVG(daily_fat), 0) AS avg_fat,
+          COALESCE(AVG(daily_fiber), 0) AS avg_fiber
         FROM (
           SELECT
             date,
@@ -617,7 +619,8 @@ export async function getPeriodSummary(
             SUM(calories) AS daily_calories,
             SUM(protein_g) AS daily_protein,
             SUM(carbs_g) AS daily_carbs,
-            SUM(fat_g) AS daily_fat
+            SUM(fat_g) AS daily_fat,
+            SUM(COALESCE(fiber_g, 0)) AS daily_fiber
           FROM meals
           WHERE date BETWEEN ? AND ?
           GROUP BY date
@@ -631,6 +634,7 @@ export async function getPeriodSummary(
         avg_protein: number;
         avg_carbs: number;
         avg_fat: number;
+        avg_fiber: number;
       }>(),
     db
       .prepare(
@@ -697,6 +701,8 @@ export async function getPeriodSummary(
   const avgDailyCarbs =
     daysLogged > 0 ? round1(nutritionAgg?.avg_carbs ?? 0) : 0;
   const avgDailyFat = daysLogged > 0 ? round1(nutritionAgg?.avg_fat ?? 0) : 0;
+  const avgDailyFiber =
+    daysLogged > 0 ? round1(nutritionAgg?.avg_fiber ?? 0) : 0;
 
   const tdee = profileWithMetrics?.metrics.tdee ?? null;
   const targets = profileWithMetrics?.metrics.daily_targets ?? null;
@@ -721,11 +727,13 @@ export async function getPeriodSummary(
       avg_daily_protein_g: avgDailyProtein,
       avg_daily_carbs_g: avgDailyCarbs,
       avg_daily_fat_g: avgDailyFat,
+      avg_daily_fiber_g: avgDailyFiber,
       tdee,
       target_calories: targets?.target_calories ?? null,
       target_protein_g: targets?.target_protein_g ?? null,
       target_carbs_g: targets?.target_carbs_g ?? null,
       target_fat_g: targets?.target_fat_g ?? null,
+      target_fiber_g: targets?.target_fiber_g ?? null,
       avg_daily_vs_tdee:
         daysLogged > 0 && tdee !== null ? avgDailyCalories - tdee : null,
       avg_daily_vs_target_calories:
@@ -735,6 +743,10 @@ export async function getPeriodSummary(
       avg_daily_vs_target_protein_g:
         daysLogged > 0 && targets !== null
           ? round1(avgDailyProtein - targets.target_protein_g)
+          : null,
+      avg_daily_vs_target_fiber_g:
+        daysLogged > 0 && targets !== null
+          ? round1(avgDailyFiber - targets.target_fiber_g)
           : null,
     },
     training: {

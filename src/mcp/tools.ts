@@ -177,7 +177,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
     {
       title: "Log Daily Meal",
       description:
-        "Logs a meal in D1 and returns the saved record, updated daily nutrition totals, and remaining calories/macros compared to the user's calculated targets.",
+        "Logs a meal in D1 and returns the saved record, updated daily nutrition totals, and remaining calories/macros/fiber compared to the user's calculated targets.",
       inputSchema: {
         date: dateSchema,
         meal_type: mealTypeSchema,
@@ -186,6 +186,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
         protein_g: z.number().min(0).max(500).optional(),
         carbs_g: z.number().min(0).max(1500).optional(),
         fat_g: z.number().min(0).max(500).optional(),
+        fiber_g: z.number().min(0).max(300).optional(),
       },
     },
     async (input) => {
@@ -203,7 +204,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
     {
       title: "Get Full Daily Log",
       description:
-        "Returns the complete record for a single date: all individual meals (including id, meal_type, full description, and macros), daily nutrition totals and remaining targets, all workouts (with computed volume and estimated 1RM), daily body/recovery metrics, and notes.",
+        "Returns the complete record for a single date: all individual meals (including id, meal_type, full description, macros, and fiber), daily nutrition totals and remaining targets, all workouts (with computed volume and estimated 1RM), daily body/recovery metrics, and notes.",
       inputSchema: {
         date: dateSchema,
       },
@@ -223,7 +224,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
     {
       title: "List Individual Meals",
       description:
-        "Lists individual meal entries (including id, date, meal_type, full description, calories, protein, carbs, and fat) across a date range with optional meal_type filter and exact totals.",
+        "Lists individual meal entries (including id, date, meal_type, full description, calories, protein, carbs, fat, and fiber) across a date range with optional meal_type filter and exact totals.",
       inputSchema: {
         start_date: dateSchema,
         end_date: dateSchema,
@@ -246,7 +247,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
     {
       title: "Update Existing Meal",
       description:
-        "Updates one or more fields of an existing meal by id without overwriting omitted fields. Returns the updated meal and recalculated daily totals/remaining macros.",
+        "Updates one or more fields of an existing meal by id without overwriting omitted fields. Returns the updated meal and recalculated daily totals/remaining macros and fiber.",
       inputSchema: {
         id: z.number().int().positive(),
         date: dateSchema.optional(),
@@ -256,6 +257,7 @@ export function registerHealthTools(server: McpServer, env: Env): void {
         protein_g: z.number().min(0).max(500).optional(),
         carbs_g: z.number().min(0).max(1500).optional(),
         fat_g: z.number().min(0).max(500).optional(),
+        fiber_g: z.number().min(0).max(300).optional(),
       },
     },
     async (input) => {
@@ -267,10 +269,11 @@ export function registerHealthTools(server: McpServer, env: Env): void {
           input.calories !== undefined ||
           input.protein_g !== undefined ||
           input.carbs_g !== undefined ||
-          input.fat_g !== undefined;
+          input.fat_g !== undefined ||
+          input.fiber_g !== undefined;
         if (!hasField) {
           return toolError(
-            "Provide at least one field to update (date, meal_type, description, calories, protein_g, carbs_g, or fat_g).",
+            "Provide at least one field to update (date, meal_type, description, calories, protein_g, carbs_g, fat_g, or fiber_g).",
           );
         }
         const result = await updateMeal(env.DB, input);

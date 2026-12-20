@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS meals (
     protein_g REAL DEFAULT 0,
     carbs_g REAL DEFAULT 0,
     fat_g REAL DEFAULT 0,
+    fiber_g REAL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -239,6 +239,7 @@ export function calculateTdee(
  * - Protein: weight_kg * protein_g_per_kg (4 kcal/g).
  * - Fat: 25% of target calories (9 kcal/g).
  * - Carbs: remaining calories, floored at 0 (4 kcal/g).
+ * - Fiber: 14g per 1000 target calories (standard Adequate Intake guideline).
  */
 export function calculateMacroTargets(params: {
   tdee: number;
@@ -261,6 +262,7 @@ export function calculateMacroTargets(params: {
   const remainingCalories =
     targetCalories - targetProteinG * 4 - targetFatG * 9;
   const targetCarbsG = Math.max(0, Math.round(remainingCalories / 4));
+  const targetFiberG = Math.round((targetCalories / 1000) * 14);
 
   return {
     calorie_adjustment_applied: effectiveAdjustment,
@@ -268,6 +270,7 @@ export function calculateMacroTargets(params: {
     target_protein_g: targetProteinG,
     target_fat_g: targetFatG,
     target_carbs_g: targetCarbsG,
+    target_fiber_g: targetFiberG,
   };
 }
 

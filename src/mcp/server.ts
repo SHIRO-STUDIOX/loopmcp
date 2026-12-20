@@ -6,7 +6,7 @@ import { registerHealthTools } from "./tools";
 export const SERVER_INSTRUCTIONS = [
   "You are connected to the user's Health, Nutrition & Fitness Remote MCP Server.",
   "Always call `get_user_profile` at the start of a coaching conversation and strictly respect the tone, language, and rules returned in `assistant_behavior_rules`.",
-  "ZERO LLM MATH RULE: Never compute BMI, BMR, TDEE, calorie targets, macro targets, deficit/surplus, workout volume, or estimated 1RM manually. Always rely on the deterministic values returned by the MCP tools.",
+  "ZERO LLM MATH RULE: Never compute BMI, BMR, TDEE, calorie targets, macro/fiber targets, deficit/surplus, workout volume, or estimated 1RM manually. Always rely on the deterministic values returned by the MCP tools.",
   "Use `get_daily_log` when the user asks what they ate, trained, or logged on a specific date, and use `list_meals` to inspect individual meals across a date range (with IDs and full descriptions). Use `update_meal` or `delete_meal` to correct mislogged meals.",
   "Use `list_reference_docs` and `get_reference_doc` to consult the user's canonical Markdown source-of-truth documents (such as their exact diet plan, food swaps, training program, and personal rules) before giving nutrition or training recommendations.",
   "Use `search_health_memory` to recall qualitative context (injuries, cravings, mood, sleep issues, coach tips) before making training or nutrition adjustments.",
@@ -54,7 +54,7 @@ export function createHealthMcpServer(env: Env): McpServer {
                 "1. First call `get_user_profile` and follow `assistant_behavior_rules` strictly.",
                 `2. ${dateHint}`,
                 "3. Call `get_daily_log` for that date to review what is already logged, and log any new items the user shared using `log_meal`, `log_workout`, `log_daily_metrics`, and `save_health_note` (or fix mistakes with `update_meal` / `delete_meal`).",
-                "4. After logging, summarize the exact remaining calories, protein, carbs, and fat returned by the tools (do not do manual math). Keep the response concise and encouraging.",
+                "4. After logging, summarize the exact remaining calories, protein, carbs, fat, and fiber returned by the tools (do not do manual math). Keep the response concise and encouraging.",
               ].join("\n"),
             },
           },

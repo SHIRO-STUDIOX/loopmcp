@@ -89,6 +89,7 @@ export interface MacroTargets {
   target_protein_g: number;
   target_fat_g: number;
   target_carbs_g: number;
+  target_fiber_g: number;
 }
 
 export interface PhysiologicalMetrics {
@@ -116,6 +117,7 @@ export interface MealRow {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  fiber_g: number;
   created_at: string;
 }
 
@@ -127,6 +129,7 @@ export interface LogMealInput {
   protein_g?: number;
   carbs_g?: number;
   fat_g?: number;
+  fiber_g?: number;
 }
 
 export interface DailyNutritionTotals {
@@ -136,6 +139,7 @@ export interface DailyNutritionTotals {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
+  fiber_g: number;
 }
 
 export interface LogMealResult {
@@ -147,6 +151,7 @@ export interface LogMealResult {
     protein_g: number;
     carbs_g: number;
     fat_g: number;
+    fiber_g: number;
   } | null;
 }
 
@@ -159,6 +164,7 @@ export interface UpdateMealInput {
   protein_g?: number;
   carbs_g?: number;
   fat_g?: number;
+  fiber_g?: number;
 }
 
 export interface DeleteMealResult {
@@ -171,6 +177,7 @@ export interface DeleteMealResult {
     protein_g: number;
     carbs_g: number;
     fat_g: number;
+    fiber_g: number;
   } | null;
 }
 
@@ -184,6 +191,7 @@ export interface ListMealsResult {
     protein_g: number;
     carbs_g: number;
     fat_g: number;
+    fiber_g: number;
   };
   meals: MealRow[];
 }
@@ -204,6 +212,7 @@ export interface DailyLogResult {
       protein_g: number;
       carbs_g: number;
       fat_g: number;
+      fiber_g: number;
     } | null;
   };
   workouts: DailyLogWorkoutEntry[];
@@ -298,14 +307,17 @@ export interface PeriodSummaryResult {
     avg_daily_protein_g: number;
     avg_daily_carbs_g: number;
     avg_daily_fat_g: number;
+    avg_daily_fiber_g: number;
     tdee: number | null;
     target_calories: number | null;
     target_protein_g: number | null;
     target_carbs_g: number | null;
     target_fat_g: number | null;
+    target_fiber_g: number | null;
     avg_daily_vs_tdee: number | null;
     avg_daily_vs_target_calories: number | null;
     avg_daily_vs_target_protein_g: number | null;
+    avg_daily_vs_target_fiber_g: number | null;
   };
   training: {
     total_workout_entries: number;

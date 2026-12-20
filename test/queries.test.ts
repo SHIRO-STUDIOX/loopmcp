@@ -121,14 +121,19 @@ describe("D1 profile, meal, workout, and summary queries", () => {
         protein_g: 35,
         carbs_g: 50,
         fat_g: 15,
+        fiber_g: 6.5,
       },
       "2026-12-20",
     );
 
     expect(first.daily_totals.calories).toBe(500);
     expect(first.daily_totals.protein_g).toBe(35);
+    expect(first.daily_totals.fiber_g).toBe(6.5);
     expect(first.remaining?.calories).toBe(
       profile.metrics.daily_targets.target_calories - 500,
+    );
+    expect(first.remaining?.fiber_g).toBe(
+      profile.metrics.daily_targets.target_fiber_g - 6.5,
     );
 
     const second = await logMeal(
@@ -141,6 +146,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
         protein_g: 55,
         carbs_g: 80,
         fat_g: 16,
+        fiber_g: 8.2,
       },
       "2026-12-20",
     );
@@ -148,8 +154,13 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     expect(second.daily_totals.meals_count).toBe(2);
     expect(second.daily_totals.calories).toBe(1200);
     expect(second.daily_totals.protein_g).toBe(90);
+    expect(second.daily_totals.fiber_g).toBe(14.7);
     expect(second.remaining?.protein_g).toBe(
       profile.metrics.daily_targets.target_protein_g - 90,
+    );
+    expect(second.remaining?.fiber_g).toBe(
+      Math.round((profile.metrics.daily_targets.target_fiber_g - 14.7) * 10) /
+        10,
     );
   });
 
@@ -218,7 +229,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
       "2026-12-20",
     );
 
-    // Day 1: 2000 kcal, Day 2: 2400 kcal -> avg 2200 kcal
+    // Day 1: 2000 kcal / 26g fiber, Day 2: 2400 kcal / 14g fiber -> avg 2200 kcal / 20g fiber
     await logMeal(env.DB, {
       date: "2026-12-01",
       meal_type: "lunch",
@@ -227,6 +238,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
       protein_g: 70,
       carbs_g: 100,
       fat_g: 30,
+      fiber_g: 12,
     });
     await logMeal(env.DB, {
       date: "2026-12-01",
@@ -236,6 +248,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
       protein_g: 80,
       carbs_g: 90,
       fat_g: 30,
+      fiber_g: 14,
     });
     await logMeal(env.DB, {
       date: "2026-12-02",
@@ -245,6 +258,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
       protein_g: 150,
       carbs_g: 250,
       fat_g: 70,
+      fiber_g: 14,
     });
 
     await logDailyMetrics(env.DB, {
@@ -299,6 +313,13 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     expect(summary.nutrition.total_meals).toBe(3);
     expect(summary.nutrition.avg_daily_calories).toBe(2200);
     expect(summary.nutrition.avg_daily_protein_g).toBe(150);
+    expect(summary.nutrition.avg_daily_fiber_g).toBe(20);
+    expect(summary.nutrition.target_fiber_g).toBe(
+      profile.metrics.daily_targets.target_fiber_g,
+    );
+    expect(summary.nutrition.avg_daily_vs_target_fiber_g).toBe(
+      20 - profile.metrics.daily_targets.target_fiber_g,
+    );
     expect(summary.nutrition.avg_daily_vs_tdee).toBe(
       2200 - profile.metrics.tdee,
     );
@@ -346,6 +367,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
         protein_g: 35.1,
         carbs_g: 36.9,
         fat_g: 11.9,
+        fiber_g: 3.2,
       },
       "2026-12-20",
     );
@@ -358,6 +380,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
       protein_g: 50,
       carbs_g: 70,
       fat_g: 15,
+      fiber_g: 5.5,
     });
 
     await logWorkout(env.DB, {
@@ -379,8 +402,13 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     expect(daily.meals.length).toBe(2);
     expect(daily.meals[0]?.description).toContain("سنگدان مرغ");
     expect(daily.nutrition.totals.calories).toBe(1051);
+    expect(daily.nutrition.totals.fiber_g).toBe(8.7);
     expect(daily.nutrition.remaining?.calories).toBe(
       profile.metrics.daily_targets.target_calories - 1051,
+    );
+    expect(daily.nutrition.remaining?.fiber_g).toBe(
+      Math.round((profile.metrics.daily_targets.target_fiber_g - 8.7) * 10) /
+        10,
     );
     expect(daily.workouts.length).toBe(1);
     expect(daily.workouts[0]?.session_volume_kg).toBe(2560);
@@ -393,6 +421,7 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     });
     expect(onlyBreakfast.count).toBe(1);
     expect(onlyBreakfast.totals.calories).toBe(401);
+    expect(onlyBreakfast.totals.fiber_g).toBe(3.2);
 
     const updated = await updateMeal(
       env.DB,
@@ -405,13 +434,24 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     );
     expect(updated?.meal.calories).toBe(450);
     expect(updated?.meal.protein_g).toBe(35.1); // preserved!
+    expect(updated?.meal.fiber_g).toBe(3.2); // preserved!
     expect(updated?.daily_totals.calories).toBe(1100);
+    expect(updated?.daily_totals.fiber_g).toBe(8.7);
+
+    const updatedFiber = await updateMeal(
+      env.DB,
+      { id: breakfast.meal.id, fiber_g: 4.5 },
+      "2026-12-20",
+    );
+    expect(updatedFiber?.meal.fiber_g).toBe(4.5);
+    expect(updatedFiber?.daily_totals.fiber_g).toBe(10);
 
     expect(await updateMeal(env.DB, { id: 999999, calories: 100 })).toBeNull();
 
     const deleted = await deleteMeal(env.DB, breakfast.meal.id, "2026-12-20");
     expect(deleted?.deleted).toBe(true);
     expect(deleted?.daily_totals.calories).toBe(650);
+    expect(deleted?.daily_totals.fiber_g).toBe(5.5);
     expect(await deleteMeal(env.DB, breakfast.meal.id)).toBeNull();
   });
 });

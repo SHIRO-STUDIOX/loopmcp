@@ -130,6 +130,7 @@ describe("macro target formulas", () => {
     // Protein: 80 * 1.8 = 144g (576 kcal)
     // Fat: 2259 * 0.25 / 9 = 62.75 -> 63g (567 kcal)
     // Carbs: (2259 - 576 - 567) / 4 = 1116 / 4 = 279g
+    // Fiber: 2259 / 1000 * 14 = 31.626 -> 32g
     expect(
       calculateMacroTargets({
         tdee: 2759,
@@ -144,6 +145,7 @@ describe("macro target formulas", () => {
       target_protein_g: 144,
       target_fat_g: 63,
       target_carbs_g: 279,
+      target_fiber_g: 32,
     });
 
     expect(
@@ -208,6 +210,9 @@ describe("macro target formulas", () => {
     expect(metrics.bmr.primary_value).toBe(1839);
     expect(metrics.tdee).toBe(Math.round(1839 * 1.55));
     expect(metrics.daily_targets.target_calories).toBe(metrics.tdee - 500);
+    expect(metrics.daily_targets.target_fiber_g).toBe(
+      Math.round(((metrics.tdee - 500) / 1000) * 14),
+    );
   });
 });
 
