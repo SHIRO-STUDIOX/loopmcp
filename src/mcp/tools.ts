@@ -1,15 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  deleteMeal,
   deleteReferenceDocBySlug,
+  getDailyLog,
   getExerciseProgress,
   getPeriodSummary,
   getReferenceDocBySlug,
   getUserProfileWithMetrics,
+  listMeals,
   listReferenceDocs,
   logDailyMetrics,
   logMeal,
   logWorkout,
+  updateMeal,
   upsertReferenceDoc,
   upsertUserProfile,
 } from "../db/queries";
@@ -95,6 +99,7 @@ const SAFE_ERROR_PREFIXES = [
   "Invalid slug",
   "title is required",
   "content_md cannot be empty",
+  "Provide at least one field to update",
 ];
 
 function sanitizeError(error: unknown, fallbackMessage: string): string {
@@ -189,6 +194,115 @@ export function registerHealthTools(server: McpServer, env: Env): void {
         return jsonToolResult(result);
       } catch (error) {
         return toolError(sanitizeError(error, "Unable to log meal."));
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_daily_log",
+    {
+      title: "Get Full Daily Log",
+      description:
+        "Returns the complete record for a single date: all individual meals (including id, meal_type, full description, and macros), daily nutrition totals and remaining targets, all workouts (with computed volume and estimated 1RM), daily body/recovery metrics, and notes.",
+      inputSchema: {
+        date: dateSchema,
+      },
+    },
+    async ({ date }) => {
+      try {
+        const result = await getDailyLog(env.DB, date);
+        return jsonToolResult(result);
+      } catch (error) {
+        return toolError(sanitizeError(error, "Unable to fetch daily log."));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_meals",
+    {
+      title: "List Individual Meals",
+      description:
+        "Lists individual meal entries (including id, date, meal_type, full description, calories, protein, carbs, and fat) across a date range with optional meal_type filter and exact totals.",
+      inputSchema: {
+        start_date: dateSchema,
+        end_date: dateSchema,
+        meal_type: mealTypeSchema.optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+      },
+    },
+    async (input) => {
+      try {
+        const result = await listMeals(env.DB, input);
+        return jsonToolResult(result);
+      } catch (error) {
+        return toolError(sanitizeError(error, "Unable to list meals."));
+      }
+    },
+  );
+
+  server.registerTool(
+    "update_meal",
+    {
+      title: "Update Existing Meal",
+      description:
+        "Updates one or more fields of an existing meal by id without overwriting omitted fields. Returns the updated meal and recalculated daily totals/remaining macros.",
+      inputSchema: {
+        id: z.number().int().positive(),
+        date: dateSchema.optional(),
+        meal_type: mealTypeSchema.optional(),
+        description: z.string().trim().min(1).max(500).optional(),
+        calories: z.number().int().min(0).max(10000).optional(),
+        protein_g: z.number().min(0).max(500).optional(),
+        carbs_g: z.number().min(0).max(1500).optional(),
+        fat_g: z.number().min(0).max(500).optional(),
+      },
+    },
+    async (input) => {
+      try {
+        const hasField =
+          input.date !== undefined ||
+          input.meal_type !== undefined ||
+          input.description !== undefined ||
+          input.calories !== undefined ||
+          input.protein_g !== undefined ||
+          input.carbs_g !== undefined ||
+          input.fat_g !== undefined;
+        if (!hasField) {
+          return toolError(
+            "Provide at least one field to update (date, meal_type, description, calories, protein_g, carbs_g, or fat_g).",
+          );
+        }
+        const result = await updateMeal(env.DB, input);
+        if (!result) {
+          return toolError(`Meal with id ${input.id} was not found.`);
+        }
+        return jsonToolResult(result);
+      } catch (error) {
+        return toolError(sanitizeError(error, "Unable to update meal."));
+      }
+    },
+  );
+
+  server.registerTool(
+    "delete_meal",
+    {
+      title: "Delete Meal Entry",
+      description:
+        "Deletes a meal by id and returns the deleted entry plus recalculated daily totals and remaining macros for that date.",
+      inputSchema: {
+        id: z.number().int().positive(),
+      },
+    },
+    async ({ id }) => {
+      try {
+        const result = await deleteMeal(env.DB, id);
+        if (!result) {
+          return toolError(`Meal with id ${id} was not found.`);
+        }
+        return jsonToolResult(result);
+      } catch (error) {
+        return toolError(sanitizeError(error, "Unable to delete meal."));
       }
     },
   );

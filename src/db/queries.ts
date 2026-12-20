@@ -7,10 +7,13 @@ import {
   round2,
 } from "../domain/formulas";
 import type {
+  DailyLogResult,
   DailyMetricsRow,
   DailyNutritionTotals,
+  DeleteMealResult,
   ExerciseProgressEntry,
   ExerciseProgressResult,
+  ListMealsResult,
   LogDailyMetricsInput,
   LogDailyMetricsResult,
   LogMealInput,
@@ -18,6 +21,7 @@ import type {
   LogWorkoutInput,
   LogWorkoutResult,
   MealRow,
+  MealType,
   NoteCategory,
   NoteRow,
   PeriodSummaryResult,
@@ -25,6 +29,7 @@ import type {
   ReferenceDocRow,
   ReferenceDocSummary,
   ReferenceDocType,
+  UpdateMealInput,
   UpsertReferenceDocInput,
   UpsertUserProfileInput,
   UserProfileRow,
@@ -235,6 +240,243 @@ export async function logMeal(
     daily_totals: dailyTotals,
     daily_targets: dailyTargets,
     remaining,
+  };
+}
+
+function computeRemainingMacros(
+  dailyTotals: DailyNutritionTotals,
+  dailyTargets: LogMealResult["daily_targets"],
+): LogMealResult["remaining"] {
+  if (!dailyTargets) {
+    return null;
+  }
+  return {
+    calories: Math.round(dailyTargets.target_calories - dailyTotals.calories),
+    protein_g: round1(dailyTargets.target_protein_g - dailyTotals.protein_g),
+    carbs_g: round1(dailyTargets.target_carbs_g - dailyTotals.carbs_g),
+    fat_g: round1(dailyTargets.target_fat_g - dailyTotals.fat_g),
+  };
+}
+
+export async function listMeals(
+  db: D1Database,
+  params: {
+    start_date: string;
+    end_date: string;
+    meal_type?: MealType;
+    limit?: number;
+  },
+): Promise<ListMealsResult> {
+  countCalendarDaysInclusive(params.start_date, params.end_date);
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(params.limit ?? 100)));
+
+  const query = params.meal_type
+    ? db
+        .prepare(
+          `SELECT * FROM meals
+           WHERE date BETWEEN ? AND ? AND meal_type = ?
+           ORDER BY date ASC, id ASC
+           LIMIT ?`,
+        )
+        .bind(params.start_date, params.end_date, params.meal_type, safeLimit)
+    : db
+        .prepare(
+          `SELECT * FROM meals
+           WHERE date BETWEEN ? AND ?
+           ORDER BY date ASC, id ASC
+           LIMIT ?`,
+        )
+        .bind(params.start_date, params.end_date, safeLimit);
+
+  const result = await query.all<MealRow>();
+  const meals = result.results ?? [];
+
+  let calories = 0;
+  let protein = 0;
+  let carbs = 0;
+  let fat = 0;
+  for (const meal of meals) {
+    calories += meal.calories;
+    protein += meal.protein_g;
+    carbs += meal.carbs_g;
+    fat += meal.fat_g;
+  }
+
+  return {
+    start_date: params.start_date,
+    end_date: params.end_date,
+    meal_type: params.meal_type ?? null,
+    count: meals.length,
+    totals: {
+      calories: Math.round(calories),
+      protein_g: round1(protein),
+      carbs_g: round1(carbs),
+      fat_g: round1(fat),
+    },
+    meals,
+  };
+}
+
+export async function getDailyLog(
+  db: D1Database,
+  date: string,
+  referenceDate?: string,
+): Promise<DailyLogResult> {
+  const [mealsRes, workoutsRes, metricsRow, notesRes, profileWithMetrics] =
+    await Promise.all([
+      db
+        .prepare("SELECT * FROM meals WHERE date = ? ORDER BY id ASC")
+        .bind(date)
+        .all<MealRow>(),
+      db
+        .prepare("SELECT * FROM workouts WHERE date = ? ORDER BY id ASC")
+        .bind(date)
+        .all<WorkoutRow>(),
+      db
+        .prepare("SELECT * FROM daily_metrics WHERE date = ?")
+        .bind(date)
+        .first<DailyMetricsRow>(),
+      db
+        .prepare(
+          "SELECT * FROM notes WHERE date = ? ORDER BY created_at ASC, id ASC",
+        )
+        .bind(date)
+        .all<NoteRow>(),
+      getUserProfileWithMetrics(db, referenceDate),
+    ]);
+
+  const meals = mealsRes.results ?? [];
+  let totalCalories = 0;
+  let totalProtein = 0;
+  let totalCarbs = 0;
+  let totalFat = 0;
+  for (const meal of meals) {
+    totalCalories += meal.calories;
+    totalProtein += meal.protein_g;
+    totalCarbs += meal.carbs_g;
+    totalFat += meal.fat_g;
+  }
+
+  const dailyTotals: DailyNutritionTotals = {
+    date,
+    meals_count: meals.length,
+    calories: Math.round(totalCalories),
+    protein_g: round1(totalProtein),
+    carbs_g: round1(totalCarbs),
+    fat_g: round1(totalFat),
+  };
+
+  const dailyTargets = profileWithMetrics?.metrics.daily_targets ?? null;
+
+  const workouts = (workoutsRes.results ?? []).map((w) => ({
+    ...w,
+    session_volume_kg: calculateWorkoutVolume(w.sets, w.reps, w.weight_kg),
+    estimated_1rm_kg: calculateEstimated1RM(w.weight_kg, w.reps),
+  }));
+
+  return {
+    date,
+    meals,
+    nutrition: {
+      totals: dailyTotals,
+      daily_targets: dailyTargets,
+      remaining: computeRemainingMacros(dailyTotals, dailyTargets),
+    },
+    workouts,
+    daily_metrics: metricsRow ?? null,
+    notes: notesRes.results ?? [],
+  };
+}
+
+export async function updateMeal(
+  db: D1Database,
+  input: UpdateMealInput,
+  referenceDate?: string,
+): Promise<LogMealResult | null> {
+  const existing = await db
+    .prepare("SELECT * FROM meals WHERE id = ?")
+    .bind(input.id)
+    .first<MealRow>();
+
+  if (!existing) {
+    return null;
+  }
+
+  const updated = await db
+    .prepare(
+      `UPDATE meals
+       SET date = ?,
+           meal_type = ?,
+           description = ?,
+           calories = ?,
+           protein_g = ?,
+           carbs_g = ?,
+           fat_g = ?
+       WHERE id = ?
+       RETURNING *`,
+    )
+    .bind(
+      input.date ?? existing.date,
+      input.meal_type ?? existing.meal_type,
+      input.description !== undefined
+        ? input.description.trim()
+        : existing.description,
+      input.calories !== undefined
+        ? Math.round(input.calories)
+        : existing.calories,
+      input.protein_g !== undefined ? input.protein_g : existing.protein_g,
+      input.carbs_g !== undefined ? input.carbs_g : existing.carbs_g,
+      input.fat_g !== undefined ? input.fat_g : existing.fat_g,
+      input.id,
+    )
+    .first<MealRow>();
+
+  if (!updated) {
+    throw new Error("Failed to update meal.");
+  }
+
+  const [dailyTotals, profileWithMetrics] = await Promise.all([
+    getDailyNutritionTotals(db, updated.date),
+    getUserProfileWithMetrics(db, referenceDate),
+  ]);
+
+  const dailyTargets = profileWithMetrics?.metrics.daily_targets ?? null;
+
+  return {
+    meal: updated,
+    daily_totals: dailyTotals,
+    daily_targets: dailyTargets,
+    remaining: computeRemainingMacros(dailyTotals, dailyTargets),
+  };
+}
+
+export async function deleteMeal(
+  db: D1Database,
+  id: number,
+  referenceDate?: string,
+): Promise<DeleteMealResult | null> {
+  const deleted = await db
+    .prepare("DELETE FROM meals WHERE id = ? RETURNING *")
+    .bind(id)
+    .first<MealRow>();
+
+  if (!deleted) {
+    return null;
+  }
+
+  const [dailyTotals, profileWithMetrics] = await Promise.all([
+    getDailyNutritionTotals(db, deleted.date),
+    getUserProfileWithMetrics(db, referenceDate),
+  ]);
+
+  const dailyTargets = profileWithMetrics?.metrics.daily_targets ?? null;
+
+  return {
+    deleted: true,
+    meal: deleted,
+    daily_totals: dailyTotals,
+    daily_targets: dailyTargets,
+    remaining: computeRemainingMacros(dailyTotals, dailyTargets),
   };
 }
 

@@ -150,6 +150,67 @@ export interface LogMealResult {
   } | null;
 }
 
+export interface UpdateMealInput {
+  id: number;
+  date?: string;
+  meal_type?: MealType;
+  description?: string;
+  calories?: number;
+  protein_g?: number;
+  carbs_g?: number;
+  fat_g?: number;
+}
+
+export interface DeleteMealResult {
+  deleted: true;
+  meal: MealRow;
+  daily_totals: DailyNutritionTotals;
+  daily_targets: MacroTargets | null;
+  remaining: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  } | null;
+}
+
+export interface ListMealsResult {
+  start_date: string;
+  end_date: string;
+  meal_type: MealType | null;
+  count: number;
+  totals: {
+    calories: number;
+    protein_g: number;
+    carbs_g: number;
+    fat_g: number;
+  };
+  meals: MealRow[];
+}
+
+export interface DailyLogWorkoutEntry extends WorkoutRow {
+  session_volume_kg: number;
+  estimated_1rm_kg: number;
+}
+
+export interface DailyLogResult {
+  date: string;
+  meals: MealRow[];
+  nutrition: {
+    totals: DailyNutritionTotals;
+    daily_targets: MacroTargets | null;
+    remaining: {
+      calories: number;
+      protein_g: number;
+      carbs_g: number;
+      fat_g: number;
+    } | null;
+  };
+  workouts: DailyLogWorkoutEntry[];
+  daily_metrics: DailyMetricsRow | null;
+  notes: NoteRow[];
+}
+
 export interface WorkoutRow {
   id: number;
   date: string;

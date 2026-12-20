@@ -2,12 +2,16 @@ import { env } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import schemaSql from "../schema.sql?raw";
 import {
+  deleteMeal,
+  getDailyLog,
   getExerciseProgress,
   getPeriodSummary,
   getUserProfileWithMetrics,
+  listMeals,
   logDailyMetrics,
   logMeal,
   logWorkout,
+  updateMeal,
   upsertUserProfile,
 } from "../src/db/queries";
 import {
@@ -316,6 +320,99 @@ describe("D1 profile, meal, workout, and summary queries", () => {
     expect(progress.summary.total_volume_kg).toBe(2990);
     // 110 * (1 + 3/30) = 121
     expect(progress.summary.max_estimated_1rm_kg).toBe(121);
+  });
+
+  it("reads full daily log, lists meals, updates a meal, and deletes a meal", async () => {
+    const profile = await upsertUserProfile(
+      env.DB,
+      {
+        gender: "male",
+        birth_date: "1996-12-20",
+        height_cm: 180,
+        current_weight_kg: 80,
+        activity_level: "moderate",
+        goal: "lose_fat",
+      },
+      "2026-12-20",
+    );
+
+    const breakfast = await logMeal(
+      env.DB,
+      {
+        date: "2026-12-20",
+        meal_type: "breakfast",
+        description: "۲ عدد تخم‌مرغ و ۱۰۰ گرم سنگدان مرغ",
+        calories: 401,
+        protein_g: 35.1,
+        carbs_g: 36.9,
+        fat_g: 11.9,
+      },
+      "2026-12-20",
+    );
+
+    await logMeal(env.DB, {
+      date: "2026-12-20",
+      meal_type: "lunch",
+      description: "سینه مرغ و برنج",
+      calories: 650,
+      protein_g: 50,
+      carbs_g: 70,
+      fat_g: 15,
+    });
+
+    await logWorkout(env.DB, {
+      date: "2026-12-20",
+      exercise_name: "Bench Press",
+      sets: 4,
+      reps: 8,
+      weight_kg: 80,
+      rpe: 8,
+    });
+
+    await logDailyMetrics(env.DB, {
+      date: "2026-12-20",
+      sleep_hours: 7.5,
+      steps: 8500,
+    });
+
+    const daily = await getDailyLog(env.DB, "2026-12-20", "2026-12-20");
+    expect(daily.meals.length).toBe(2);
+    expect(daily.meals[0]?.description).toContain("سنگدان مرغ");
+    expect(daily.nutrition.totals.calories).toBe(1051);
+    expect(daily.nutrition.remaining?.calories).toBe(
+      profile.metrics.daily_targets.target_calories - 1051,
+    );
+    expect(daily.workouts.length).toBe(1);
+    expect(daily.workouts[0]?.session_volume_kg).toBe(2560);
+    expect(daily.daily_metrics?.sleep_hours).toBe(7.5);
+
+    const onlyBreakfast = await listMeals(env.DB, {
+      start_date: "2026-12-20",
+      end_date: "2026-12-20",
+      meal_type: "breakfast",
+    });
+    expect(onlyBreakfast.count).toBe(1);
+    expect(onlyBreakfast.totals.calories).toBe(401);
+
+    const updated = await updateMeal(
+      env.DB,
+      {
+        id: breakfast.meal.id,
+        calories: 450,
+        description: "۲ عدد تخم‌مرغ، سنگدان و کمی کره",
+      },
+      "2026-12-20",
+    );
+    expect(updated?.meal.calories).toBe(450);
+    expect(updated?.meal.protein_g).toBe(35.1); // preserved!
+    expect(updated?.daily_totals.calories).toBe(1100);
+
+    expect(await updateMeal(env.DB, { id: 999999, calories: 100 })).toBeNull();
+
+    const deleted = await deleteMeal(env.DB, breakfast.meal.id, "2026-12-20");
+    expect(deleted?.deleted).toBe(true);
+    expect(deleted?.daily_totals.calories).toBe(650);
+    expect(await deleteMeal(env.DB, breakfast.meal.id)).toBeNull();
   });
 });
 

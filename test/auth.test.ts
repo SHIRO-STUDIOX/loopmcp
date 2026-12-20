@@ -148,17 +148,21 @@ describe("HTTP routing, CORS & auth middleware", () => {
     };
     const toolNames = toolsJson.result.tools.map((t) => t.name).sort();
     expect(toolNames).toEqual([
+      "delete_meal",
       "delete_reference_doc",
+      "get_daily_log",
       "get_exercise_progress",
       "get_period_summary",
       "get_reference_doc",
       "get_user_profile",
+      "list_meals",
       "list_reference_docs",
       "log_daily_metrics",
       "log_meal",
       "log_workout",
       "save_health_note",
       "search_health_memory",
+      "update_meal",
       "upsert_reference_doc",
       "upsert_user_profile",
     ]);
